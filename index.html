@@ -1,0 +1,556 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BeeHome IoT Data Flow</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #0d0f14;
+    color: #e8eaf0;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 40px 20px;
+  }
+
+  h1 {
+    font-size: 1.5rem;
+    font-weight: 400;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #8892a4;
+    margin-bottom: 6px;
+  }
+
+  .subtitle {
+    font-size: 0.75rem;
+    letter-spacing: 0.08em;
+    color: #4a5568;
+    margin-bottom: 48px;
+    text-transform: uppercase;
+  }
+
+  .legend {
+    display: flex;
+    gap: 24px;
+    margin-bottom: 48px;
+  }
+
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.7rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #6b7a8d;
+  }
+
+  .legend-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+  }
+
+  .diagram {
+    width: 100%;
+    max-width: 960px;
+    position: relative;
+  }
+
+  svg {
+    width: 100%;
+    overflow: visible;
+  }
+
+  /* Node styles */
+  .node-group { cursor: pointer; }
+
+  .node-bg {
+    rx: 10;
+    ry: 10;
+    transition: filter 0.3s;
+  }
+
+  .node-group:hover .node-bg {
+    filter: brightness(1.3);
+  }
+
+  .node-icon {
+    font-size: 18px;
+    dominant-baseline: middle;
+    text-anchor: middle;
+  }
+
+  .node-label {
+    font-size: 11px;
+    font-family: 'Inter', -apple-system, sans-serif;
+    dominant-baseline: middle;
+    text-anchor: middle;
+    fill: #e8eaf0;
+    font-weight: 500;
+  }
+
+  .node-sublabel {
+    font-size: 9.5px;
+    font-family: 'Inter', -apple-system, sans-serif;
+    dominant-baseline: middle;
+    text-anchor: middle;
+    fill: #6b7a8d;
+  }
+
+  .step-num {
+    font-size: 9px;
+    font-family: 'Inter', -apple-system, sans-serif;
+    dominant-baseline: middle;
+    text-anchor: middle;
+    fill: #3a4455;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+  }
+
+  /* Connector lines */
+  .connector {
+    stroke-width: 1.5;
+    fill: none;
+    stroke-dasharray: 6 4;
+    opacity: 0.35;
+  }
+
+  /* Animated dot */
+  .flow-dot {
+    r: 4;
+    filter: url(#glow);
+  }
+
+  /* Active node pulse ring */
+  .pulse-ring {
+    fill: none;
+    stroke-width: 1.5;
+    opacity: 0;
+  }
+
+  @keyframes pulse {
+    0%   { r: 18; opacity: 0.7; }
+    100% { r: 36; opacity: 0; }
+  }
+
+  .pulse-ring.active {
+    animation: pulse 1.2s ease-out infinite;
+  }
+
+  /* Layer section labels */
+  .layer-label {
+    font-size: 9px;
+    font-family: 'Inter', -apple-system, sans-serif;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    fill: #2a3344;
+    text-anchor: middle;
+  }
+
+  .layer-bg {
+    rx: 8;
+    opacity: 0.04;
+  }
+
+  /* Info bar at bottom */
+  .info-bar {
+    width: 100%;
+    max-width: 960px;
+    margin-top: 36px;
+    background: #131720;
+    border: 1px solid #1e2535;
+    border-radius: 10px;
+    padding: 16px 24px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    min-height: 64px;
+  }
+
+  .info-step {
+    font-size: 0.65rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: #3a4a60;
+    white-space: nowrap;
+  }
+
+  .info-text {
+    font-size: 0.85rem;
+    color: #8892a4;
+    transition: color 0.4s;
+  }
+
+  .info-text span {
+    font-weight: 600;
+    color: #b0bcd0;
+  }
+
+  .status-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #22c55e;
+    box-shadow: 0 0 8px #22c55e;
+    animation: blink 2s ease-in-out infinite;
+    flex-shrink: 0;
+  }
+
+  @keyframes blink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.3; }
+  }
+</style>
+</head>
+<body>
+
+<h1>BeeHome IoT</h1>
+<div class="subtitle">Real-time data flow — varroa treatment pipeline</div>
+
+<div class="legend">
+  <div class="legend-item">
+    <div class="legend-dot" style="background:#3b82f6;box-shadow:0 0 6px #3b82f6"></div>
+    Hardware layer
+  </div>
+  <div class="legend-item">
+    <div class="legend-dot" style="background:#22c55e;box-shadow:0 0 6px #22c55e"></div>
+    Cloud layer
+  </div>
+  <div class="legend-item">
+    <div class="legend-dot" style="background:#f59e0b;box-shadow:0 0 6px #f59e0b"></div>
+    Application layer
+  </div>
+</div>
+
+<div class="diagram">
+<svg id="diagram" viewBox="0 0 920 520" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="3" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <filter id="node-glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="6" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <!-- Layer backgrounds -->
+  <!-- Hardware row top -->
+  <rect class="layer-bg" x="10" y="30" width="580" height="160" fill="#3b82f6"/>
+  <text class="layer-label" x="300" y="52">Hardware / Edge</text>
+
+  <!-- Hardware row bottom (thermostat + complete) -->
+  <rect class="layer-bg" x="10" y="210" width="440" height="160" fill="#3b82f6"/>
+  <text class="layer-label" x="225" y="232">Hardware / Edge</text>
+
+  <!-- Gateway bridge -->
+  <rect class="layer-bg" x="460" y="210" width="200" height="160" fill="#22c55e" opacity="0.06"/>
+  <text class="layer-label" x="560" y="232">Gateway / LTE</text>
+
+  <!-- Cloud row -->
+  <rect class="layer-bg" x="10" y="390" width="340" height="120" fill="#22c55e"/>
+  <text class="layer-label" x="175" y="410">Cloud</text>
+
+  <!-- App row -->
+  <rect class="layer-bg" x="360" y="390" width="550" height="120" fill="#f59e0b"/>
+  <text class="layer-label" x="635" y="410">Application</text>
+
+  <!-- ======================== CONNECTORS ======================== -->
+  <!-- 1→2 -->
+  <path id="path-1-2" class="connector" stroke="#3b82f6"
+        d="M 165,110 L 245,110"/>
+  <!-- 2→3 -->
+  <path id="path-2-3" class="connector" stroke="#3b82f6"
+        d="M 325,110 L 405,110"/>
+  <!-- 3→4 (down + left) -->
+  <path id="path-3-4" class="connector" stroke="#3b82f6"
+        d="M 445,140 L 445,190 L 205,190 L 205,270"/>
+  <!-- 4→3 feedback (dashed, thinner, label) -->
+  <path id="path-4-3-feedback" class="connector" stroke="#6b7a8d"
+        stroke-dasharray="3 5" opacity="0.2"
+        d="M 285,290 L 445,290 L 445,140"/>
+  <text font-size="8" fill="#3a4a5a" font-family="Inter,sans-serif" letter-spacing="0.06em">
+    <textPath href="#path-4-3-feedback" startOffset="30%">feedback</textPath>
+  </text>
+  <!-- 4→5 -->
+  <path id="path-4-5" class="connector" stroke="#3b82f6"
+        d="M 285,290 L 365,290"/>  <!-- wait, node 5 is at ~445 y=290? let me lay out coords -->
+  <!-- 5→6 -->
+  <path id="path-5-6" class="connector" stroke="#3b82f6"
+        d="M 525,290 L 590,290"/>
+  <!-- 6→7 (down) -->
+  <path id="path-6-7" class="connector" stroke="#22c55e"
+        d="M 640,340 L 640,380 L 175,380 L 175,430"/>
+  <!-- 7→8 -->
+  <path id="path-7-8" class="connector" stroke="#22c55e"
+        d="M 255,450 L 395,450"/>
+  <!-- 8→9 -->
+  <path id="path-8-9" class="connector" stroke="#f59e0b"
+        d="M 555,450 L 655,450"/>
+  <!-- ======================== / CONNECTORS ======================== -->
+
+  <!-- ======================== NODES ======================== -->
+
+  <!-- NODE 1: Camera + AI  (blue, hardware) -->
+  <g class="node-group" id="node-1">
+    <circle class="pulse-ring" cx="85" cy="110" r="28" stroke="#3b82f6" id="pulse-1"/>
+    <rect class="node-bg" x="5" y="78" width="160" height="64" fill="#0f1929" stroke="#1e3a5f" stroke-width="1.5"/>
+    <text class="node-icon" x="30" y="112">🎥</text>
+    <text class="node-label" x="95" y="100">Camera + AI</text>
+    <text class="node-sublabel" x="95" y="116">Varroa detection</text>
+    <text class="step-num" x="95" y="132">STEP 01</text>
+  </g>
+
+  <!-- NODE 2: Edge processor (blue) -->
+  <g class="node-group" id="node-2">
+    <circle class="pulse-ring" cx="285" cy="110" r="28" stroke="#3b82f6" id="pulse-2"/>
+    <rect class="node-bg" x="205" y="78" width="160" height="64" fill="#0f1929" stroke="#1e3a5f" stroke-width="1.5"/>
+    <text class="node-icon" x="230" y="112">⚙️</text>
+    <text class="node-label" x="295" y="100">Edge Processor</text>
+    <text class="node-sublabel" x="295" y="116">Treatment rule</text>
+    <text class="step-num" x="295" y="132">STEP 02</text>
+  </g>
+
+  <!-- NODE 3: Heat chamber (blue) -->
+  <g class="node-group" id="node-3">
+    <circle class="pulse-ring" cx="485" cy="110" r="28" stroke="#3b82f6" id="pulse-3"/>
+    <rect class="node-bg" x="405" y="78" width="160" height="64" fill="#0f1929" stroke="#1e3a5f" stroke-width="1.5"/>
+    <text class="node-icon" x="430" y="112">🔥</text>
+    <text class="node-label" x="495" y="100">Heat Chamber</text>
+    <text class="node-sublabel" x="495" y="116">Local activation</text>
+    <text class="step-num" x="495" y="132">STEP 03</text>
+  </g>
+
+  <!-- NODE 4: Thermostat (blue) -->
+  <g class="node-group" id="node-4">
+    <circle class="pulse-ring" cx="205" cy="290" r="28" stroke="#3b82f6" id="pulse-4"/>
+    <rect class="node-bg" x="125" y="258" width="160" height="64" fill="#0f1929" stroke="#1e3a5f" stroke-width="1.5"/>
+    <text class="node-icon" x="150" y="292">🌡️</text>
+    <text class="node-label" x="215" y="280">Thermostat</text>
+    <text class="node-sublabel" x="215" y="296">Temp monitor</text>
+    <text class="step-num" x="215" y="312">STEP 04</text>
+  </g>
+
+  <!-- NODE 5: Treatment complete (blue) -->
+  <g class="node-group" id="node-5">
+    <circle class="pulse-ring" cx="445" cy="290" r="28" stroke="#3b82f6" id="pulse-5"/>
+    <rect class="node-bg" x="365" y="258" width="160" height="64" fill="#0f1929" stroke="#1e3a5f" stroke-width="1.5"/>
+    <text class="node-icon" x="390" y="292">✅</text>
+    <text class="node-label" x="455" y="280">Treatment Done</text>
+    <text class="node-sublabel" x="455" y="296">Data logged</text>
+    <text class="step-num" x="455" y="312">STEP 05</text>
+  </g>
+
+  <!-- NODE 6: Gateway / MQTT (green) -->
+  <g class="node-group" id="node-6">
+    <circle class="pulse-ring" cx="640" cy="290" r="28" stroke="#22c55e" id="pulse-6"/>
+    <rect class="node-bg" x="560" y="258" width="160" height="64" fill="#0a1a10" stroke="#1a3a20" stroke-width="1.5"/>
+    <text class="node-icon" x="585" y="292">📡</text>
+    <text class="node-label" x="650" y="280">Gateway</text>
+    <text class="node-sublabel" x="650" y="296">MQTT over LTE</text>
+    <text class="step-num" x="650" y="312">STEP 06</text>
+  </g>
+
+  <!-- NODE 7: Cloud backend (green) -->
+  <g class="node-group" id="node-7">
+    <circle class="pulse-ring" cx="175" cy="450" r="28" stroke="#22c55e" id="pulse-7"/>
+    <rect class="node-bg" x="95" y="418" width="160" height="64" fill="#0a1a10" stroke="#1a3a20" stroke-width="1.5"/>
+    <text class="node-icon" x="120" y="452">☁️</text>
+    <text class="node-label" x="185" y="440">Cloud Backend</text>
+    <text class="node-sublabel" x="185" y="456">Database store</text>
+    <text class="step-num" x="185" y="472">STEP 07</text>
+  </g>
+
+  <!-- NODE 8: Farmer app (amber) -->
+  <g class="node-group" id="node-8">
+    <circle class="pulse-ring" cx="475" cy="450" r="28" stroke="#f59e0b" id="pulse-8"/>
+    <rect class="node-bg" x="395" y="418" width="160" height="64" fill="#1a1200" stroke="#3a2800" stroke-width="1.5"/>
+    <text class="node-icon" x="420" y="452">📱</text>
+    <text class="node-label" x="485" y="440">Farmer App</text>
+    <text class="node-sublabel" x="485" y="456">Push notification</text>
+    <text class="step-num" x="485" y="472">STEP 08</text>
+  </g>
+
+  <!-- NODE 9: Ops dashboard (amber) -->
+  <g class="node-group" id="node-9">
+    <circle class="pulse-ring" cx="735" cy="450" r="28" stroke="#f59e0b" id="pulse-9"/>
+    <rect class="node-bg" x="655" y="418" width="180" height="64" fill="#1a1200" stroke="#3a2800" stroke-width="1.5"/>
+    <text class="node-icon" x="680" y="452">📊</text>
+    <text class="node-label" x="750" y="440">Ops Dashboard</text>
+    <text class="node-sublabel" x="750" y="456">Global update</text>
+    <text class="step-num" x="750" y="472">STEP 09</text>
+  </g>
+
+  <!-- ======================== ANIMATED DOT ======================== -->
+  <circle id="flow-dot" class="flow-dot" cx="0" cy="0" r="5" fill="#ffffff" opacity="0"/>
+
+</svg>
+</div>
+
+<div class="info-bar">
+  <div class="status-dot"></div>
+  <div class="info-step" id="info-step">STEP —</div>
+  <div class="info-text" id="info-text">Initializing pipeline...</div>
+</div>
+
+<script>
+// Node centers (cx, cy) and metadata
+const nodes = [
+  { id: 1, cx: 85,  cy: 110, color: '#3b82f6', label: 'Camera + AI',     desc: '<span>Camera + AI</span> scans the hive frame — computer vision identifies varroa mites on bee bodies.' },
+  { id: 2, cx: 285, cy: 110, color: '#3b82f6', label: 'Edge Processor',   desc: '<span>Edge processor</span> evaluates infestation threshold and selects the heat treatment protocol.' },
+  { id: 3, cx: 485, cy: 110, color: '#3b82f6', label: 'Heat Chamber',     desc: '<span>Heat chamber</span> activates locally — no cloud round-trip needed for critical hardware control.' },
+  { id: 4, cx: 205, cy: 290, color: '#3b82f6', label: 'Thermostat',       desc: '<span>Thermostat</span> monitors chamber temperature in a closed feedback loop, adjusting heating element.' },
+  { id: 5, cx: 445, cy: 290, color: '#3b82f6', label: 'Treatment Done',   desc: '<span>Treatment complete.</span> Outcome, duration, and temperature curve are logged to local storage.' },
+  { id: 6, cx: 640, cy: 290, color: '#22c55e', label: 'Gateway',          desc: '<span>Gateway</span> publishes treatment data as MQTT packet over LTE to the cloud broker.' },
+  { id: 7, cx: 175, cy: 450, color: '#22c55e', label: 'Cloud Backend',    desc: '<span>Cloud backend</span> persists event in time-series database, enriches with hive metadata.' },
+  { id: 8, cx: 475, cy: 450, color: '#f59e0b', label: 'Farmer App',       desc: '<span>Farmer app</span> receives push notification — treatment summary with mite load and outcome.' },
+  { id: 9, cx: 735, cy: 450, color: '#f59e0b', label: 'Ops Dashboard',    desc: '<span>Ops dashboard</span> refreshes fleet-wide view — treatment counts, mite pressure map updated globally.' },
+];
+
+// Paths between nodes (SVG path element IDs and their waypoints for dot animation)
+const segments = [
+  { from: 0, to: 1, waypoints: [ [85,110], [165,110], [245,110], [285,110] ] },
+  { from: 1, to: 2, waypoints: [ [285,110], [325,110], [405,110], [485,110] ] },
+  { from: 2, to: 3, waypoints: [ [485,140], [485,190], [205,190], [205,270] ] },
+  // feedback loop 4→3 happens visually but dot skips it; dot goes 4→5
+  { from: 3, to: 4, waypoints: [ [285,290], [365,290], [445,290] ] },
+  { from: 4, to: 5, waypoints: [ [525,290], [590,290], [640,290] ] },
+  // skip feedback; dot goes 6→7
+  { from: 5, to: 6, waypoints: [ [640,340], [640,380], [175,380], [175,430] ] },
+  { from: 6, to: 7, waypoints: [ [255,450], [395,450], [475,450] ] },
+  { from: 7, to: 8, waypoints: [ [555,450], [655,450], [735,450] ] },
+];
+
+const dot = document.getElementById('flow-dot');
+const infoStep = document.getElementById('info-step');
+const infoText = document.getElementById('info-text');
+
+let currentSeg = 0;
+let animFrame;
+
+function lerp(a, b, t) { return a + (b - a) * t; }
+
+function totalLength(waypoints) {
+  let len = 0;
+  for (let i = 1; i < waypoints.length; i++) {
+    const dx = waypoints[i][0] - waypoints[i-1][0];
+    const dy = waypoints[i][1] - waypoints[i-1][1];
+    len += Math.sqrt(dx*dx + dy*dy);
+  }
+  return len;
+}
+
+function pointAt(waypoints, t) {
+  const total = totalLength(waypoints);
+  let target = total * t;
+  for (let i = 1; i < waypoints.length; i++) {
+    const dx = waypoints[i][0] - waypoints[i-1][0];
+    const dy = waypoints[i][1] - waypoints[i-1][1];
+    const segLen = Math.sqrt(dx*dx + dy*dy);
+    if (target <= segLen) {
+      const u = target / segLen;
+      return [
+        lerp(waypoints[i-1][0], waypoints[i][0], u),
+        lerp(waypoints[i-1][1], waypoints[i][1], u),
+      ];
+    }
+    target -= segLen;
+  }
+  return waypoints[waypoints.length-1];
+}
+
+function activateNode(idx) {
+  // Remove all active pulse rings
+  document.querySelectorAll('.pulse-ring').forEach(el => el.classList.remove('active'));
+  const ring = document.getElementById('pulse-' + nodes[idx].id);
+  if (ring) {
+    ring.setAttribute('stroke', nodes[idx].color);
+    ring.classList.add('active');
+  }
+  // Update info bar
+  infoStep.textContent = 'STEP 0' + nodes[idx].id;
+  infoStep.style.color = nodes[idx].color;
+  infoText.innerHTML = nodes[idx].desc;
+  dot.setAttribute('fill', nodes[idx].color);
+  dot.style.filter = `drop-shadow(0 0 6px ${nodes[idx].color})`;
+}
+
+const SEG_DURATION = 900; // ms per segment
+const PAUSE_DURATION = 600; // ms pause at each node
+
+function animateSegment(segIdx, startTime, pauseAtEnd) {
+  const seg = segments[segIdx];
+  const fromNode = seg.from;
+  const toNode = seg.to;
+
+  activateNode(fromNode);
+  dot.setAttribute('opacity', '1');
+
+  function step(now) {
+    const elapsed = now - startTime;
+    const t = Math.min(elapsed / SEG_DURATION, 1);
+    const [x, y] = pointAt(seg.waypoints, t);
+    dot.setAttribute('cx', x);
+    dot.setAttribute('cy', y);
+
+    if (t < 1) {
+      animFrame = requestAnimationFrame(step);
+    } else {
+      // arrived at destination node
+      activateNode(toNode);
+      // pause then continue
+      setTimeout(() => {
+        const nextSeg = segIdx + 1;
+        if (nextSeg < segments.length) {
+          requestAnimationFrame(ts => animateSegment(nextSeg, ts, true));
+        } else {
+          // full cycle complete — restart after a beat
+          dot.setAttribute('opacity', '0');
+          document.querySelectorAll('.pulse-ring').forEach(el => el.classList.remove('active'));
+          infoStep.textContent = 'CYCLE COMPLETE';
+          infoStep.style.color = '#4a5568';
+          infoText.innerHTML = 'Pipeline executed successfully. Restarting in 2s...';
+          setTimeout(() => {
+            requestAnimationFrame(ts => animateSegment(0, ts, true));
+          }, 2000);
+        }
+      }, pauseAtEnd ? PAUSE_DURATION : 0);
+    }
+  }
+
+  animFrame = requestAnimationFrame(step);
+}
+
+// Start
+setTimeout(() => {
+  requestAnimationFrame(ts => animateSegment(0, ts, true));
+}, 500);
+
+// Click node to jump to info
+nodes.forEach((n, i) => {
+  const el = document.getElementById('node-' + n.id);
+  if (el) {
+    el.addEventListener('click', () => {
+      infoStep.textContent = 'STEP 0' + n.id;
+      infoStep.style.color = n.color;
+      infoText.innerHTML = n.desc;
+    });
+  }
+});
+</script>
+</body>
+</html>
